@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новогодний Pac-Man</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(to bottom, #001a33, #003366);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        .container {
+            text-align: center;
+            padding: 20px;
+        }
+        
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px #ff0000, 0 0 20px #ff0000;
+            color: #ffcc00;
+        }
+        
+        .subtitle {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #ffcc00;
+        }
+        
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            width: 600px;
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 10px;
+            border: 2px solid #ffcc00;
+        }
+        
+        #game-board {
+            width: 600px;
+            height: 600px;
+            background-color: #001a33;
+            position: relative;
+            border: 4px solid #ffcc00;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(255, 204, 0, 0.5);
+            overflow: hidden;
+        }
+        
+        .controls {
+            margin-top: 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 15px;
+            border-radius: 10px;
+            border: 2px solid #ffcc00;
+        }
+        
+        button {
+            background-color: #ff3333;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            border-radius: 5px;
+            margin: 0 10px;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            background-color: #ff6666;
+            transform: scale(1.05);
+        }
+        
+        .instructions {
+            margin-top: 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 15px;
+            border-radius: 10px;
+            border: 2px solid #ffcc00;
+            max-width: 600px;
+        }
+        
+        .snowflake {
+            position: absolute;
+            color: white;
+            font-size: 20px;
+            user-select: none;
+            z-index: -1;
+            animation: fall linear forwards;
+        }
+        
+        @keyframes fall {
+            to {
+                transform: translateY(100vh);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎄 Новогодний Pac-Man 🎅</h1>
+        <p class="subtitle">Собери все подарки и избегай снеговиков!</p>
+        
+        <div class="game-info">
+            <div>Очки: <span id="score">0</span></div>
+            <div>Жизни: <span id="lives">3</span></div>
+            <div>Уровень: <span id="level">1</span></div>
+        </div>
+        
+        <div id="game-board"></div>
+        
+        <div class="controls">
+            <button id="start-btn">Начать игру</button>
+            <button id="pause-btn">Пауза</button>
+            <button id="restart-btn">Заново</button>
+        </div>
+        
+        <div class="instructions">
+            <h3>Управление:</h3>
+            <p>Используйте стрелки на клавиатуре для перемещения Пакмана</p>
+            <p>Собирайте подарки 🎁 и избегайте снеговиков ⛄</p>
+            <p>Соберите все подарки, чтобы перейти на следующий уровень!</p>
+        </div>
+    </div>
+
+    <script>
+        // Конфигурация игры
+        const config = {
+            boardSize: 600,
+            cellSize: 30,
+            pacmanSpeed: 150,
+            ghostSpeed: 360, // Увеличили в 2 раза (было 180)
+            initialLives: 3,
+            pointsPerGift: 10,
+            levelUpScore: 100
+        };
+
+        // Элементы DOM
+        const gameBoard = document.getElementById('game-board');
+        const scoreElement = document.getElementById('score');
+        const livesElement = document.getElementById('lives');
+        const levelElement = document.getElementById('level');
+        const startButton = document.getElementById('start-btn');
+        const pauseButton = document.getElementById('pause-btn');
+        const restartButton = document.getElementById('restart-btn');
+
+        // Состояние игры
+        let gameState = {
+            score: 0,
+            lives: config.initialLives,
+            level: 1,
+            isRunning: false,
+            isPaused: false,
+            pacman: null,
+            ghosts: [],
+            gifts: [],
+            walls: [],
+            direction: 'right',
+            nextDirection: 'right',
+            board: []
+        };
+
+        // Создание снежинок
+        function createSnowflakes() {
+            const snowflakes = ['❄', '❅', '❆'];
+            for (let i = 0; i < 50; i++) {
+                const snowflake = document.createElement('div');
+                snowflake.classList.add('snowflake');
+                snowflake.textContent = snowflakes[Math.floor(Math.random() * snowflakes.length)];
+                snowflake.style.left = Math.random() * 100 + 'vw';
+                snowflake.style.animationDuration = (Math.random() * 10 + 5) + 's';
+                snowflake.style.opacity = Math.random() * 0.5 + 0.5;
+                snowflake.style.fontSize = (Math.random() * 10 + 10) + 'px';
+                document.body.appendChild(snowflake);
+                
+                // Удаляем снежинку после завершения анимации
+                setTimeout(() => {
+                    snowflake.remove();
+                }, parseFloat(snowflake.style.animationDuration) * 1000);
+            }
+        }
+
+        // Создание игрового поля
+        function createGameBoard() {
+            gameBoard.innerHTML = '';
+            gameState.board = [];
+            
+            const rows = config.boardSize / config.cellSize;
+            const cols = config.boardSize / config.cellSize;
+            
+            // Создаем пустое поле
+            for (let i = 0; i < rows; i++) {
+                gameState.board[i] = [];
+                for (let j = 0; j < cols; j++) {
+                    gameState.board[i][j] = {
+                        isWall: false,
+                        hasGift: false
+                    };
+                }
+            }
+            
+            // Создаем стены
+            createWalls();
+            
+            // Создаем подарки
+            createGifts();
+            
+            // Создаем Пакмана
+            createPacman();
+            
+            // Создаем снеговиков (призраков)
+            createGhosts();
+        }
+
+        // Создание стен
+        function createWalls() {
+            gameState.walls = [];
+            
+            // Внешние стены
+            for (let i = 0; i < 20; i++) {
+                // Верхняя стена
+                gameState.board[0][i].isWall = true;
+                gameState.walls.push({x: i, y: 0});
+                
+                // Нижняя стена
+                gameState.board[19][i].isWall = true;
+                gameState.walls.push({x: i, y: 19});
+                
+                // Левая стена
+                if (i > 0 && i < 19) {
+                    gameState.board[i][0].isWall = true;
+                    gameState.walls.push({x: 0, y: i});
+                }
+                
+                // Правая стена
+                if (i > 0 && i < 19) {
+                    gameState.board[i][19].isWall = true;
+                    gameState.walls.push({x: 19, y: i});
+                }
+            }
+            
+            // Внутренние стены
+            const internalWalls = [
+                {x: 2, y: 2, width: 5, height: 1},
+                {x: 8, y: 2, width: 3, height: 1},
+                {x: 13, y: 2, width: 5, height: 1},
+                {x: 2, y: 4, width: 1, height: 3},
+                {x: 6, y: 4, width: 1, height: 3},
+                {x: 8, y: 4, width: 3, height: 3},
+                {x: 13, y: 4, width: 1, height: 3},
+                {x: 17, y: 4, width: 1, height: 3},
+                {x: 2, y: 8, width: 5, height: 1},
+                {x: 8, y: 8, width: 3, height: 1},
+                {x: 13, y: 8, width: 5, height: 1},
+                {x: 4, y: 10, width: 1, height: 3},
+                {x: 8, y: 10, width: 3, height: 3},
+                {x: 15, y: 10, width: 1, height: 3},
+                {x: 2, y: 14, width: 5, height: 1},
+                {x: 8, y: 14, width: 3, height: 1},
+                {x: 13, y: 14, width: 5, height: 1},
+                {x: 2, y: 16, width: 1, height: 2},
+                {x: 6, y: 16, width: 1, height: 2},
+                {x: 8, y: 16, width: 3, height: 2},
+                {x: 13, y: 16, width: 1, height: 2},
+                {x: 17, y: 16, width: 1, height: 2}
+            ];
+            
+            internalWalls.forEach(wall => {
+                for (let i = 0; i < wall.width; i++) {
+                    for (let j = 0; j < wall.height; j++) {
+                        const x = wall.x + i;
+                        const y = wall.y + j;
+                        gameState.board[y][x].isWall = true;
+                        gameState.walls.push({x, y});
+                    }
+                }
+            });
+            
+            // Отрисовка стен
+            gameState.walls.forEach(wall => {
+                const wallElement = document.createElement('div');
+                wallElement.style.position = 'absolute';
+                wallElement.style.width = config.cellSize + 'px';
+                wallElement.style.height = config.cellSize + 'px';
+                wallElement.style.left = wall.x * config.cellSize + 'px';
+                wallElement.style.top = wall.y * config.cellSize + 'px';
+                wallElement.style.backgroundColor = '#0066cc';
+                wallElement.style.border = '2px solid #004499';
+                wallElement.style.borderRadius = '5px';
+                wallElement.style.boxShadow = 'inset 0 0 10px rgba(0, 0, 0, 0.5)';
+                gameBoard.appendChild(wallElement);
+            });
+        }
+
+        // Создание подарков
+        function createGifts() {
+            gameState.gifts = [];
+            
+            for (let i = 1; i < 19; i++) {
+                for (let j = 1; j < 19; j++) {
+                    if (!gameState.board[i][j].isWall) {
+                        gameState.board[i][j].hasGift = true;
+                        gameState.gifts.push({x: j, y: i});
+                    }
+                }
+            }
+            
+            // Отрисовка подарков
+            gameState.gifts.forEach(gift => {
+                const giftElement = document.createElement('div');
+                giftElement.id = `gift-${gift.x}-${gift.y}`;
+                giftElement.style.position = 'absolute';
+                giftElement.style.width = config.cellSize / 2 + 'px';
+                giftElement.style.height = config.cellSize / 2 + 'px';
+                giftElement.style.left = gift.x * config.cellSize + config.cellSize / 4 + 'px';
+                giftElement.style.top = gift.y * config.cellSize + config.cellSize / 4 + 'px';
+                giftElement.style.backgroundColor = '#ff3333';
+                giftElement.style.borderRadius = '50%';
+                giftElement.style.boxShadow = '0 0 5px #ff0000';
+                
+                // Добавляем бант
+                const ribbon = document.createElement('div');
+                ribbon.style.position = 'absolute';
+                ribbon.style.width = config.cellSize / 2 + 'px';
+                ribbon.style.height = config.cellSize / 8 + 'px';
+                ribbon.style.top = config.cellSize / 4 - config.cellSize / 16 + 'px';
+                ribbon.style.left = '0';
+                ribbon.style.backgroundColor = '#ffcc00';
+                giftElement.appendChild(ribbon);
+                
+                gameBoard.appendChild(giftElement);
+            });
+        }
+
+        // Создание Пакмана
+        function createPacman() {
+            gameState.pacman = {
+                x: 1,
+                y: 1,
+                element: document.createElement('div')
+            };
+            
+            gameState.pacman.element.id = 'pacman';
+            gameState.pacman.element.style.position = 'absolute';
+            gameState.pacman.element.style.width = config.cellSize + 'px';
+            gameState.pacman.element.style.height = config.cellSize + 'px';
+            gameState.pacman.element.style.left = gameState.pacman.x * config.cellSize + 'px';
+            gameState.pacman.element.style.top = gameState.pacman.y * config.cellSize + 'px';
+            gameState.pacman.element.style.backgroundColor = '#ffcc00';
+            gameState.pacman.element.style.borderRadius = '50%';
+            gameState.pacman.element.style.zIndex = '10';
+            gameState.pacman.element.style.overflow = 'hidden';
+            
+            // Добавляем новогоднюю шапку
+            const hat = document.createElement('div');
+            hat.style.position = 'absolute';
+            hat.style.width = config.cellSize + 'px';
+            hat.style.height = config.cellSize / 3 + 'px';
+            hat.style.top = '-5px';
+            hat.style.left = '0';
+            hat.style.backgroundColor = '#ff3333';
+            hat.style.borderRadius = '50% 50% 0 0';
+            
+            const pompon = document.createElement('div');
+            pompon.style.position = 'absolute';
+            pompon.style.width = config.cellSize / 3 + 'px';
+            pompon.style.height = config.cellSize / 3 + 'px';
+            pompon.style.top = '-8px';
+            pompon.style.left = config.cellSize / 3 + 'px';
+            pompon.style.backgroundColor = 'white';
+            pompon.style.borderRadius = '50%';
+            
+            // Добавляем глаза
+            const eye = document.createElement('div');
+            eye.style.position = 'absolute';
+            eye.style.width = config.cellSize / 5 + 'px';
+            eye.style.height = config.cellSize / 5 + 'px';
+            eye.style.top = config.cellSize / 3 + 'px';
+            eye.style.right = config.cellSize / 4 + 'px';
+            eye.style.backgroundColor = 'black';
+            eye.style.borderRadius = '50%';
+            
+            gameState.pacman.element.appendChild(hat);
+            gameState.pacman.element.appendChild(pompon);
+            gameState.pacman.element.appendChild(eye);
+            
+            gameBoard.appendChild(gameState.pacman.element);
+        }
+
+        // Создание снеговиков (призраков)
+        function createGhosts() {
+            gameState.ghosts = [];
+            const ghostPositions = [
+                {x: 9, y: 9},
+                {x: 10, y: 9},
+                {x: 9, y: 10},
+                {x: 10, y: 10}
+            ];
+            
+            ghostPositions.forEach((pos, index) => {
+                const ghost = {
+                    x: pos.x,
+                    y: pos.y,
+                    direction: ['up', 'down', 'left', 'right'][index],
+                    element: document.createElement('div')
+                };
+                
+                ghost.element.id = `ghost-${index}`;
+                ghost.element.style.position = 'absolute';
+                ghost.element.style.width = config.cellSize + 'px';
+                ghost.element.style.height = config.cellSize + 'px';
+                ghost.element.style.left = ghost.x * config.cellSize + 'px';
+                ghost.element.style.top = ghost.y * config.cellSize + 'px';
+                ghost.element.style.zIndex = '5';
+                
+                // Тело снеговика
+                const body = document.createElement('div');
+                body.style.position = 'absolute';
+                body.style.width = config.cellSize + 'px';
+                body.style.height = config.cellSize + 'px';
+                body.style.backgroundColor = 'white';
+                body.style.borderRadius = '50%';
+                body.style.boxShadow = '0 0 5px rgba(255, 255, 255, 0.8)';
+                
+                // Глаза
+                const leftEye = document.createElement('div');
+                leftEye.style.position = 'absolute';
+                leftEye.style.width = config.cellSize / 5 + 'px';
+                leftEye.style.height = config.cellSize / 5 + 'px';
+                leftEye.style.top = config.cellSize / 3 + 'px';
+                leftEye.style.left = config.cellSize / 4 + 'px';
+                leftEye.style.backgroundColor = 'black';
+                leftEye.style.borderRadius = '50%';
+                
+                const rightEye = document.createElement('div');
+                rightEye.style.position = 'absolute';
+                rightEye.style.width = config.cellSize / 5 + 'px';
+                rightEye.style.height = config.cellSize / 5 + 'px';
+                rightEye.style.top = config.cellSize / 3 + 'px';
+                rightEye.style.left = 2 * config.cellSize / 3 + 'px';
+                rightEye.style.backgroundColor = 'black';
+                rightEye.style.borderRadius = '50%';
+                
+                // Нос (морковка)
+                const nose = document.createElement('div');
+                nose.style.position = 'absolute';
+                nose.style.width = config.cellSize / 6 + 'px';
+                nose.style.height = config.cellSize / 4 + 'px';
+                nose.style.top = config.cellSize / 2 + 'px';
+                nose.style.left = config.cellSize / 2 + 'px';
+                nose.style.backgroundColor = '#ff6600';
+                nose.style.borderRadius = '50% 50% 50% 0';
+                nose.style.transform = 'rotate(45deg)';
+                
+                // Шляпа снеговика
+                const ghostHat = document.createElement('div');
+                ghostHat.style.position = 'absolute';
+                ghostHat.style.width = config.cellSize + 'px';
+                ghostHat.style.height = config.cellSize / 3 + 'px';
+                ghostHat.style.top = '-2px';
+                ghostHat.style.left = '0';
+                ghostHat.style.backgroundColor = ['#3366ff', '#33cc33', '#ff33cc', '#ff9933'][index];
+                ghostHat.style.borderRadius = '50% 50% 0 0';
+                
+                // Граница для снеговика
+                ghost.element.style.border = '2px solid #004499';
+                ghost.element.style.borderRadius = '50%';
+                
+                body.appendChild(leftEye);
+                body.appendChild(rightEye);
+                body.appendChild(nose);
+                ghost.element.appendChild(body);
+                ghost.element.appendChild(ghostHat);
+                
+                gameBoard.appendChild(ghost.element);
+                gameState.ghosts.push(ghost);
+            });
+        }
+
+        // Движение Пакмана
+        function movePacman() {
+            if (!gameState.isRunning || gameState.isPaused) return;
+            
+            const newDirection = gameState.nextDirection;
+            let newX = gameState.pacman.x;
+            let newY = gameState.pacman.y;
+            
+            switch (newDirection) {
+                case 'up': newY--; break;
+                case 'down': newY++; break;
+                case 'left': newX--; break;
+                case 'right': newX++; break;
+            }
+            
+            // Проверка на столкновение со стеной
+            if (!isWall(newX, newY)) {
+                gameState.direction = newDirection;
+                gameState.pacman.x = newX;
+                gameState.pacman.y = newY;
+                
+                // Анимация рта Пакмана
+                animatePacmanMouth();
+            } else {
+                // Попытка движения в текущем направлении, если следующее направление заблокировано
+                newX = gameState.pacman.x;
+                newY = gameState.pacman.y;
+                
+                switch (gameState.direction) {
+                    case 'up': newY--; break;
+                    case 'down': newY++; break;
+                    case 'left': newX--; break;
+                    case 'right': newX++; break;
+                }
+                
+                if (!isWall(newX, newY)) {
+                    gameState.pacman.x = newX;
+                    gameState.pacman.y = newY;
+                    
+                    // Анимация рта Пакмана
+                    animatePacmanMouth();
+                }
+            }
+            
+            // Обновление позиции Пакмана
+            gameState.pacman.element.style.left = gameState.pacman.x * config.cellSize + 'px';
+            gameState.pacman.element.style.top = gameState.pacman.y * config.cellSize + 'px';
+            
+            // Проверка на сбор подарка
+            checkGiftCollection();
+            
+            // Проверка на столкновение с призраком
+            checkGhostCollision();
+        }
+
+        // Анимация рта Пакмана
+        function animatePacmanMouth() {
+            const mouth = document.createElement('div');
+            mouth.style.position = 'absolute';
+            mouth.style.width = config.cellSize / 2 + 'px';
+            mouth.style.height = config.cellSize / 2 + 'px';
+            mouth.style.backgroundColor = '#001a33';
+            mouth.style.borderRadius = '50%';
+            
+            switch (gameState.direction) {
+                case 'right':
+                    mouth.style.top = config.cellSize / 4 + 'px';
+                    mouth.style.left = config.cellSize / 2 + 'px';
+                    break;
+                case 'left':
+                    mouth.style.top = config.cellSize / 4 + 'px';
+                    mouth.style.right = config.cellSize / 2 + 'px';
+                    break;
+                case 'up':
+                    mouth.style.left = config.cellSize / 4 + 'px';
+                    mouth.style.bottom = config.cellSize / 2 + 'px';
+                    break;
+                case 'down':
+                    mouth.style.left = config.cellSize / 4 + 'px';
+                    mouth.style.top = config.cellSize / 2 + 'px';
+                    break;
+            }
+            
+            gameState.pacman.element.appendChild(mouth);
+            
+            setTimeout(() => {
+                if (gameState.pacman.element.contains(mouth)) {
+                    gameState.pacman.element.removeChild(mouth);
+                }
+            }, 100);
+        }
+
+        // Движение призраков
+        function moveGhosts() {
+            if (!gameState.isRunning || gameState.isPaused) return;
+            
+            gameState.ghosts.forEach(ghost => {
+                // Вычисляем направление к Пакману
+                const pacmanX = gameState.pacman.x;
+                const pacmanY = gameState.pacman.y;
+                
+                // Определяем возможные направления движения
+                const directions = [];
+                if (!isWall(ghost.x, ghost.y - 1) && ghost.y > 0) directions.push('up');
+                if (!isWall(ghost.x, ghost.y + 1) && ghost.y < 19) directions.push('down');
+                if (!isWall(ghost.x - 1, ghost.y) && ghost.x > 0) directions.push('left');
+                if (!isWall(ghost.x + 1, ghost.y) && ghost.x < 19) directions.push('right');
+                
+                // Если нет доступных направлений, остаемся на месте
+                if (directions.length === 0) return;
+                
+                // Выбираем направление, которое приближает к Пакману
+                let bestDirection = ghost.direction;
+                let minDistance = Infinity;
+                
+                // Проверяем все доступные направления
+                for (const dir of directions) {
+                    let testX = ghost.x;
+                    let testY = ghost.y;
+                    
+                    switch (dir) {
+                        case 'up': testY--; break;
+                        case 'down': testY++; break;
+                        case 'left': testX--; break;
+                        case 'right': testX++; break;
+                    }
+                    
+                    // Вычисляем расстояние до Пакмана
+                    const distance = Math.abs(testX - pacmanX) + Math.abs(testY - pacmanY);
+                    
+                    // Если это направление приближает к Пакману, выбираем его
+                    if (distance < minDistance) {
+                        minDistance = distance;
+                        bestDirection = dir;
+                    }
+                }
+                
+                // С небольшой вероятностью выбираем случайное направление для разнообразия
+                if (Math.random() < 0.1) {
+                    bestDirection = directions[Math.floor(Math.random() * directions.length)];
+                }
+                
+                // Обновляем направление и позицию призрака
+                ghost.direction = bestDirection;
+                
+                switch (ghost.direction) {
+                    case 'up': ghost.y--; break;
+                    case 'down': ghost.y++; break;
+                    case 'left': ghost.x--; break;
+                    case 'right': ghost.x++; break;
+                }
+                
+                // Проверяем, не вышел ли призрак за границы
+                if (ghost.x < 0) ghost.x = 0;
+                if (ghost.x >= 20) ghost.x = 19;
+                if (ghost.y < 0) ghost.y = 0;
+                if (ghost.y >= 20) ghost.y = 19;
+                
+                ghost.element.style.left = ghost.x * config.cellSize + 'px';
+                ghost.element.style.top = ghost.y * config.cellSize + 'px';
+            });
+            
+            // Проверка на столкновение с призраком
+            checkGhostCollision();
+        }
+
+        // Проверка на стену
+        function isWall(x, y) {
+            if (x < 0 || x >= 20 || y < 0 || y >= 20) return true;
+            return gameState.board[y][x].isWall;
+        }
+
+        // Проверка сбора подарков
+        function checkGiftCollection() {
+            const pacmanX = gameState.pacman.x;
+            const pacmanY = gameState.pacman.y;
+            
+            if (gameState.board[pacmanY][pacmanX].hasGift) {
+                gameState.board[pacmanY][pacmanX].hasGift = false;
+                gameState.score += config.pointsPerGift;
+                scoreElement.textContent = gameState.score;
+                
+                // Удаление подарка с поля
+                const giftElement = document.getElementById(`gift-${pacmanX}-${pacmanY}`);
+                if (giftElement) {
+                    giftElement.remove();
+                }
+                
+                // Проверка на завершение уровня
+                if (gameState.gifts.every(gift => !gameState.board[gift.y][gift.x].hasGift)) {
+                    levelUp();
+                }
+            }
+        }
+
+        // Проверка столкновения с призраком
+        function checkGhostCollision() {
+            const pacmanX = gameState.pacman.x;
+            const pacmanY = gameState.pacman.y;
+            
+            for (const ghost of gameState.ghosts) {
+                if (ghost.x === pacmanX && ghost.y === pacmanY) {
+                    loseLife();
+                    break;
+                }
+            }
+        }
+
+        // Потеря жизни
+        function loseLife() {
+            gameState.lives--;
+            livesElement.textContent = gameState.lives;
+            
+            if (gameState.lives <= 0) {
+                gameOver();
+            } else {
+                // Перезапуск позиций
+                resetPositions();
+            }
+        }
+
+        // Переход на следующий уровень
+        function levelUp() {
+            gameState.level++;
+            levelElement.textContent = gameState.level;
+            
+            // Увеличиваем сложность (но призраки все равно будут медленнее)
+            config.ghostSpeed = Math.max(200, config.ghostSpeed - 40); // Увеличили минимальное значение и уменьшаем на 40 вместо 20
+            
+            // Создаем новый уровень
+            createGameBoard();
+            
+            // Перезапускаем игровой цикл
+            clearInterval(gameState.gameInterval);
+            clearInterval(gameState.ghostInterval);
+            startGame();
+        }
+
+        // Сброс позиций
+        function resetPositions() {
+            // Сброс позиции Пакмана
+            gameState.pacman.x = 1;
+            gameState.pacman.y = 1;
+            gameState.pacman.element.style.left = gameState.pacman.x * config.cellSize + 'px';
+            gameState.pacman.element.style.top = gameState.pacman.y * config.cellSize + 'px';
+            
+            // Сброс позиций призраков
+            const ghostPositions = [
+                {x: 9, y: 9},
+                {x: 10, y: 9},
+                {x: 9, y: 10},
+                {x: 10, y: 10}
+            ];
+            
+            gameState.ghosts.forEach((ghost, index) => {
+                ghost.x = ghostPositions[index].x;
+                ghost.y = ghostPositions[index].y;
+                ghost.element.style.left = ghost.x * config.cellSize + 'px';
+                ghost.element.style.top = ghost.y * config.cellSize + 'px';
+            });
+        }
+
+        // Конец игры
+        function gameOver() {
+            gameState.isRunning = false;
+            clearInterval(gameState.gameInterval);
+            clearInterval(gameState.ghostInterval);
+            
+            alert(`Игра окончена! Ваш счет: ${gameState.score}`);
+        }
+
+        // Начало игры
+        function startGame() {
+            if (gameState.isRunning) return;
+            
+            gameState.isRunning = true;
+            gameState.isPaused = false;
+            
+            // Интервал для движения Пакмана
+            gameState.gameInterval = setInterval(movePacman, config.pacmanSpeed);
+            
+            // Интервал для движения призраков (теперь в 2 раза реже)
+            gameState.ghostInterval = setInterval(moveGhosts, config.ghostSpeed);
+        }
+
+        // Пауза игры
+        function pauseGame() {
+            if (!gameState.isRunning) return;
+            
+            gameState.isPaused = !gameState.isPaused;
+            pauseButton.textContent = gameState.isPaused ? 'Продолжить' : 'Пауза';
+        }
+
+        // Перезапуск игры
+        function restartGame() {
+            gameState.isRunning = false;
+            gameState.isPaused = false;
+            
+            clearInterval(gameState.gameInterval);
+            clearInterval(gameState.ghostInterval);
+            
+            // Сброс состояния игры
+            gameState.score = 0;
+            gameState.lives = config.initialLives;
+            gameState.level = 1;
+            
+            scoreElement.textContent = gameState.score;
+            livesElement.textContent = gameState.lives;
+            levelElement.textContent = gameState.level;
+            
+            pauseButton.textContent = 'Пауза';
+            
+            // Сброс конфигурации (призраки остаются медленными)
+            config.ghostSpeed = 360;
+            
+            // Создание нового игрового поля
+            createGameBoard();
+        }
+
+        // Обработчики событий
+        document.addEventListener('keydown', (e) => {
+            switch (e.key) {
+                case 'ArrowUp':
+                    gameState.nextDirection = 'up';
+                    e.preventDefault();
+                    break;
+                case 'ArrowDown':
+                    gameState.nextDirection = 'down';
+                    e.preventDefault();
+                    break;
+                case 'ArrowLeft':
+                    gameState.nextDirection = 'left';
+                    e.preventDefault();
+                    break;
+                case 'ArrowRight':
+                    gameState.nextDirection = 'right';
+                    e.preventDefault();
+                    break;
+            }
+        });
+
+        startButton.addEventListener('click', startGame);
+        pauseButton.addEventListener('click', pauseGame);
+        restartButton.addEventListener('click', restartGame);
+
+        // Инициализация игры
+        function init() {
+            createGameBoard();
+            createSnowflakes();
+            setInterval(createSnowflakes, 2000);
+        }
+
+        // Запуск при загрузке страницы
+        window.onload = init;
+    </script>
+</body>
+</html>
